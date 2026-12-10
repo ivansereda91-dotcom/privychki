@@ -120,7 +120,7 @@ let state;
 try{ state = JSON.parse(document.getElementById('state').textContent); }catch(e){ state={habits:[]}; }
 
 const EMOJIS=['🇫🇷','📖','🌊','🌙','🏃','🧘','💧','🥗','📷','🎨','✍️','🎧','🏛️','🍷','🛏️','💪','🚶','🧠','☕','🌿','🍬','🍎','🚭','🦷','☀️','🧴'];
-const COLORS=['#3d6fb6','#c2703d','#2f9c95','#7a5bb5','#d0556b','#5f8f3a','#c9a227','#3b3a36'];
+const COLORS=['#3d6fb6','#c2703d','#2f9c95','#7a5bb5','#d0556b','#5f8f3a','#c9a227','#8c3a4a','#3b3a36'];
 const WD=['пн','вт','ср','чт','пт','сб','вс'];
 const QUOTES=['Маленькие шаги каждый день.','Не разрывай цепочку.','Сегодня — лучший день, чтобы начать.','Повторение — мать учения.','Делай, даже когда не хочется.'];
 
@@ -143,10 +143,14 @@ const HEALTH_DEFAULT=[
   {id:'z3',name:'Шаги',desc:'8 000–10 000 шагов в день',emoji:'🚶',color:'#2f9c95',done:[]},
   {id:'z4',name:'Спорт',desc:'30 минут активности: зал, бег, плавание, йога',emoji:'💪',color:'#d0556b',done:[]},
   {id:'z5',name:'Овощи и фрукты',desc:'5 порций в день, около 400 г',emoji:'🥗',color:'#5f8f3a',done:[]},
-  {id:'z6',name:'Без сладкого',desc:'Никаких десертов и сладких напитков',emoji:'🍬',color:'#c9a227',done:[]}
+  {id:'z6',name:'Без сладкого',desc:'Никаких десертов и сладких напитков',emoji:'🍬',color:'#c9a227',done:[]},
+  {id:'z7',name:'Без алкоголя',desc:'Ни вина, ни пива, ни крепкого в этот день',emoji:'🍷',color:'#8c3a4a',done:[]}
 ];
 function ensureHealth(){
   if(!state.health||!Array.isArray(state.health.items)) state.health={items:JSON.parse(JSON.stringify(HEALTH_DEFAULT))};
+  // новые пункты по умолчанию добавляются один раз (удалённые не возвращаются)
+  const H=state.health; if(!Array.isArray(H.seen)) H.seen=H.items.map(x=>x.id).filter(id=>/^z[1-6]$/.test(id)).concat(['z1','z2','z3','z4','z5','z6']);
+  for(const d of HEALTH_DEFAULT) if(!H.seen.includes(d.id)){H.seen.push(d.id); if(!H.items.some(x=>x.id===d.id)) H.items.push(JSON.parse(JSON.stringify(d)));}
 }
 ensureHealth();
 let tab='habits';
