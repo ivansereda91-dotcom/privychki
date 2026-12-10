@@ -117,7 +117,6 @@ h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:38px;letter-spac
 .num{width:64px;height:40px;border:1px solid var(--line);background:var(--paper);border-radius:12px;text-align:center;font:700 16px Manrope,sans-serif;color:var(--ink);outline:none;-moz-appearance:textfield;flex:none}
 .num::-webkit-outer-spin-button,.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .num:focus{border-color:var(--ink)}
-.num.wide{width:96px}
 .unit{font-size:13px;color:var(--muted);font-weight:600}
 .ok{color:#3f8a3a;font-weight:700}
 .chart{position:relative;display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:90px;margin:4px 0 4px}
@@ -129,7 +128,6 @@ h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:38px;letter-spac
 .moods button{height:48px;border-radius:14px;border:2px solid transparent;background:var(--bg);font-size:24px;cursor:pointer;transition:transform .12s}
 .moods button:active{transform:scale(.9)}
 .moods button.sel{border-color:var(--ink);background:var(--paper)}
-.spark{width:100%;height:80px;display:block;margin:4px 0 10px}
 </style>
 </head>
 <body>
@@ -306,22 +304,6 @@ function renderHealth(k,fmt){
       <div class="goalrow">Цель в день <input class="num" data-goal="${m.id}" type="text" inputmode="decimal" value="${fnum(g)}"> <span class="unit">${m.unit}</span></div>
      </div></div>`;
   }
-  // вес
-  const w=valOf(k,'weight');
-  const wpts=[];for(let i=59;i>=0;i--){const x=valOf(key(addDays(d,-i)),'weight'); if(x) wpts.push({i:59-i,v:x});}
-  let wdelta='';
-  if(wpts.length>=2){const df=wpts[wpts.length-1].v-wpts[0].v; wdelta=`<span>за 60 дн.: <b>${df>0?'+':''}${fnum(df)} кг</b></span>`;}
-  let spark='<p class="heatlbl">Отмечайте вес — здесь появится график</p>';
-  if(wpts.length>=2){
-    const mn=Math.min(...wpts.map(p=>p.v)),mx=Math.max(...wpts.map(p=>p.v)),r=(mx-mn)||1;
-    const pts=wpts.map(p=>`${(p.i/59*296+2).toFixed(1)},${(74-(p.v-mn)/r*68).toFixed(1)}`).join(' ');
-    spark=`<p class="heatlbl">Последние 60 дней · ${fnum(mn)}–${fnum(mx)} кг</p><svg class="spark" viewBox="0 0 300 80" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#c2703d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
-  }
-  html+=`<div class="card ${openH==='weight'?'open':''}">
-   <div class="top" data-htoggle="weight"><div class="emoji" style="background:${tint('#c2703d',.14)}">⚖️</div>
-    <div><div class="name">Вес</div><div class="meta">${w?`<span><b>${fnum(w)}</b> кг</span>`:'<span>не отмечен</span>'}${wdelta}</div></div><div class="chev">▾</div></div>
-   <div class="hrow"><div style="flex:1"></div><input class="num wide" data-val="weight" type="text" inputmode="decimal" value="${w?fnum(w):''}" placeholder="кг"><span class="unit">кг</span></div>
-   <div class="more">${spark}</div></div>`;
   // самочувствие
   const mood=valOf(k,'mood');
   let ms=0,mn7=0;for(let i=0;i<7;i++){const x=valOf(key(addDays(d,-i)),'mood'); if(x){ms+=x;mn7++;}}
