@@ -102,6 +102,34 @@ h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:38px;letter-spac
 .backup .btn{background:transparent;color:var(--muted);font-weight:500}
 .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 14px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.show{opacity:.92}
+
+/* --- вкладки --- */
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--empty);border-radius:14px;padding:4px;margin:0 0 18px}
+.tabs button{border:0;background:transparent;border-radius:11px;padding:9px;font:700 14px Manrope,sans-serif;color:var(--muted);cursor:pointer}
+.tabs button.sel{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(60,40,20,.1)}
+
+/* --- ЗОЖ --- */
+.hrow{display:flex;align-items:center;gap:8px;margin-top:14px}
+.bar{flex:1;height:10px;border-radius:6px;background:var(--empty);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;transition:width .3s}
+.pm{width:40px;height:40px;border-radius:12px;border:0;background:var(--bg);font:600 20px Manrope,sans-serif;color:var(--ink);cursor:pointer;flex:none}
+.pm:active{transform:scale(.9)}
+.num{width:64px;height:40px;border:1px solid var(--line);background:var(--paper);border-radius:12px;text-align:center;font:700 16px Manrope,sans-serif;color:var(--ink);outline:none;-moz-appearance:textfield;flex:none}
+.num::-webkit-outer-spin-button,.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.num:focus{border-color:var(--ink)}
+.num.wide{width:96px}
+.unit{font-size:13px;color:var(--muted);font-weight:600}
+.ok{color:#3f8a3a;font-weight:700}
+.chart{position:relative;display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:90px;margin:4px 0 4px}
+.chart .b{border-radius:5px 5px 2px 2px;background:var(--empty);min-height:3px}
+.chart .gl{position:absolute;left:0;right:0;border-top:1.5px dashed var(--muted);opacity:.5;pointer-events:none}
+.chartlbl{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;font-size:9.5px;color:var(--muted);text-align:center;margin-bottom:10px}
+.goalrow{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);font-weight:600}
+.moods{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px}
+.moods button{height:48px;border-radius:14px;border:2px solid transparent;background:var(--bg);font-size:24px;cursor:pointer;transition:transform .12s}
+.moods button:active{transform:scale(.9)}
+.moods button.sel{border-color:var(--ink);background:var(--paper)}
+.spark{width:100%;height:80px;display:block;margin:4px 0 10px}
 </style>
 </head>
 <body>
@@ -128,6 +156,33 @@ let weekOffset=0, openId=null, editId=null;
 // --- persistence ---
 const LS='habit-tracker-v1';
 try{const saved=JSON.parse(localStorage.getItem(LS)); if(saved&&Array.isArray(saved.habits)) state=saved;}catch(e){}
+
+// --- ЗОЖ ---
+const METRICS=[
+  {id:'water',name:'Вода',emoji:'💧',unit:'стак.',step:1,goal:8,color:'#3d8fd1'},
+  {id:'sleep',name:'Сон',emoji:'🛏️',unit:'ч',step:0.5,goal:8,color:'#7a5bb5'},
+  {id:'steps',name:'Шаги',emoji:'🚶',unit:'тыс.',step:1,goal:10,color:'#2f9c95'},
+  {id:'sport',name:'Спорт',emoji:'💪',unit:'мин',step:10,goal:30,color:'#d0556b'},
+  {id:'veg',name:'Овощи и фрукты',emoji:'🥗',unit:'порц.',step:1,goal:5,color:'#5f8f3a'}
+];
+const MOODS=['😫','😕','😐','🙂','😄'];
+function ensureHealth(){
+  if(!state.health||typeof state.health!=='object') state.health={};
+  if(!state.health.goals) state.health.goals={};
+  if(!state.health.log) state.health.log={};
+}
+ensureHealth();
+const goalOf=m=>state.health.goals[m.id]||m.goal;
+const valOf=(k,id)=>{const l=state.health.log[k];return l&&typeof l[id]==='number'?l[id]:0;};
+function setVal(k,id,v){
+  const L=state.health.log; if(!L[k]) L[k]={};
+  if(!v||isNaN(v)||v<0) delete L[k][id]; else L[k][id]=Math.round(v*10)/10;
+  if(!Object.keys(L[k]).length) delete L[k];
+}
+const fnum=v=>String(Math.round(v*10)/10).replace('.',',');
+const parseNum=s=>parseFloat(String(s).replace(',','.'));
+let tab='habits', hOff=0, openH=null;
+try{const t=localStorage.getItem('privychki-tab'); if(t==='health') tab=t;}catch(e){}
 function save(){try{localStorage.setItem(LS,JSON.stringify(state));}catch(e){toast('Не удалось сохранить');}}
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
@@ -140,7 +195,7 @@ function exportData(){
 }
 function importData(f){
   const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.habits)) throw 0; state=d; save(); render(); toast('Данные восстановлены');}catch(e){toast('Это не файл копии');}};
+  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.habits)) throw 0; state=d; ensureHealth(); save(); render(); toast('Данные восстановлены');}catch(e){toast('Это не файл копии');}};
   r.readAsText(f);
 }
 
@@ -163,22 +218,30 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function tint(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`;}
 
 function render(){
-  const total=state.habits.length, doneToday=state.habits.filter(h=>h.done.includes(TK)).length;
+  const H=tab==='health';
+  const hk=key(addDays(today,hOff));
+  const total=H?METRICS.length:state.habits.length;
+  const doneToday=H?METRICS.filter(m=>valOf(hk,m.id)>=goalOf(m)).length:state.habits.filter(h=>h.done.includes(TK)).length;
   const pct=total?doneToday/total:0, C=2*Math.PI*32;
   const dateStr=today.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   const mon=addDays(mondayOf(today),weekOffset*7), sun=addDays(mon,6);
   const fmt=d=>d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'}).replace('.','');
   const weekTitle=weekOffset===0?'Эта неделя':fmt(mon)+' — '+fmt(sun);
   const q=QUOTES[today.getDate()%QUOTES.length];
+  const ringLbl=H?(hOff===0?'ЦЕЛИ':'ЦЕЛИ ДНЯ'):'СЕГОДНЯ';
+  const quote=H?(pct===1?'Все цели дня выполнены — отлично! ✨':'Тело скажет спасибо.'):(pct===1&&total?'Всё сделано — красота! ✨':q);
 
   let html=`<div class="wrap">
-  <header><div><h1>Привычки</h1><div class="date">${dateStr}</div></div>
+  <header><div><h1>${H?'ЗОЖ':'Привычки'}</h1><div class="date">${dateStr}</div></div>
    <div class="ring"><svg width="76" height="76"><circle cx="38" cy="38" r="32" fill="none" stroke="var(--empty)" stroke-width="8"/>
    <circle cx="38" cy="38" r="32" fill="none" stroke="var(--ink)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}" style="transition:stroke-dashoffset .5s"/></svg>
-   <div class="lbl">${doneToday}/${total}<small>СЕГОДНЯ</small></div></div></header>
-  <p class="quote">${pct===1&&total?'Всё сделано — красота! ✨':q}</p>`;
+   <div class="lbl">${doneToday}/${total}<small>${ringLbl}</small></div></div></header>
+  <div class="tabs"><button data-tab="habits" class="${H?'':'sel'}">Привычки</button><button data-tab="health" class="${H?'sel':''}">ЗОЖ</button></div>
+  <p class="quote">${quote}</p>`;
 
-  if(!total){
+  if(H){
+    html+=renderHealth(hk,fmt);
+  }else if(!total){
     html+=`<div class="empty"><div class="big">Пока пусто</div>Нажмите «+», чтобы добавить первую привычку</div>`;
   }else{
     html+=`<div class="weekbar"><button class="navbtn" data-nav="-1">‹</button><div class="weektitle">${weekTitle}</div><button class="navbtn" data-nav="1" ${weekOffset>=0?'disabled':''}>›</button></div>`;
@@ -207,9 +270,65 @@ function render(){
     }
   }
   html+=`<div class="backup"><button class="btn" data-export>⤓ Сохранить копию</button><button class="btn" data-import>⤒ Восстановить</button><input type="file" id="imp" accept="application/json,.json" hidden></div>`;
-  html+=`</div><button class="fab" data-add aria-label="Добавить привычку">+</button>
+  html+=`</div>${H?'':'<button class="fab" data-add aria-label="Добавить привычку">+</button>'}
   <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div><div class="toast" id="toast"></div>`;
   app.innerHTML=html;
+}
+
+function renderHealth(k,fmt){
+  const d=addDays(today,hOff);
+  const title=hOff===0?'Сегодня':hOff===-1?'Вчера':d.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
+  let html=`<div class="weekbar"><button class="navbtn" data-hnav="-1">‹</button><div class="weektitle">${title}</div><button class="navbtn" data-hnav="1" ${hOff>=0?'disabled':''}>›</button></div>`;
+  for(const m of METRICS){
+    const v=valOf(k,m.id), g=goalOf(m), reached=v>=g;
+    // статистика
+    let sum7=0,n7=0,hit30=0,rec=0;
+    for(let i=0;i<30;i++){const x=valOf(key(addDays(d,-i)),m.id); if(x>=g) hit30++; if(i<7&&x>0){sum7+=x;n7++;}}
+    for(const kk in state.health.log){const x=valOf(kk,m.id); if(x>rec) rec=x;}
+    // график за 14 дней
+    const days=[];for(let i=13;i>=0;i--){const dd=addDays(d,-i);days.push({d:dd,v:valOf(key(dd),m.id)});}
+    const max=Math.max(g,...days.map(x=>x.v))*1.1||1;
+    html+=`<div class="card ${openH===m.id?'open':''}">
+     <div class="top" data-htoggle="${m.id}"><div class="emoji" style="background:${tint(m.color,.14)}">${m.emoji}</div>
+      <div><div class="name">${m.name}</div><div class="meta"><span><b>${fnum(v)}</b> из ${fnum(g)} ${m.unit}</span>${reached?'<span class="ok">✓ цель</span>':''}</div></div>
+      <div class="chev">▾</div></div>
+     <div class="hrow"><div class="bar"><i style="width:${Math.min(100,v/g*100)}%;background:${m.color}"></i></div>
+      <button class="pm" data-dec="${m.id}" aria-label="Меньше">−</button>
+      <input class="num" data-val="${m.id}" type="text" inputmode="decimal" value="${v?fnum(v):''}" placeholder="0">
+      <button class="pm" data-inc="${m.id}" aria-label="Больше">+</button></div>
+     <div class="more">
+      <div class="stats"><div class="stat"><div class="v">${n7?fnum(sum7/n7):'—'}</div><div class="k">в среднем, 7 дн.</div></div>
+       <div class="stat"><div class="v">${hit30}</div><div class="k">${plural(hit30,'день','дня','дней')} с целью из 30</div></div>
+       <div class="stat"><div class="v">${rec?fnum(rec):'—'}</div><div class="k">рекорд</div></div></div>
+      <p class="heatlbl">Последние 14 дней</p>
+      <div class="chart"><div class="gl" style="bottom:${g/max*100}%"></div>${days.map(x=>`<div class="b" title="${key(x.d)}: ${fnum(x.v)}" style="height:${x.v/max*100}%;${x.v?'background:'+(x.v>=g?m.color:tint(m.color,.45)):''}"></div>`).join('')}</div>
+      <div class="chartlbl">${days.map(x=>`<span>${x.d.getDate()}</span>`).join('')}</div>
+      <div class="goalrow">Цель в день <input class="num" data-goal="${m.id}" type="text" inputmode="decimal" value="${fnum(g)}"> <span class="unit">${m.unit}</span></div>
+     </div></div>`;
+  }
+  // вес
+  const w=valOf(k,'weight');
+  const wpts=[];for(let i=59;i>=0;i--){const x=valOf(key(addDays(d,-i)),'weight'); if(x) wpts.push({i:59-i,v:x});}
+  let wdelta='';
+  if(wpts.length>=2){const df=wpts[wpts.length-1].v-wpts[0].v; wdelta=`<span>за 60 дн.: <b>${df>0?'+':''}${fnum(df)} кг</b></span>`;}
+  let spark='<p class="heatlbl">Отмечайте вес — здесь появится график</p>';
+  if(wpts.length>=2){
+    const mn=Math.min(...wpts.map(p=>p.v)),mx=Math.max(...wpts.map(p=>p.v)),r=(mx-mn)||1;
+    const pts=wpts.map(p=>`${(p.i/59*296+2).toFixed(1)},${(74-(p.v-mn)/r*68).toFixed(1)}`).join(' ');
+    spark=`<p class="heatlbl">Последние 60 дней · ${fnum(mn)}–${fnum(mx)} кг</p><svg class="spark" viewBox="0 0 300 80" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#c2703d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  html+=`<div class="card ${openH==='weight'?'open':''}">
+   <div class="top" data-htoggle="weight"><div class="emoji" style="background:${tint('#c2703d',.14)}">⚖️</div>
+    <div><div class="name">Вес</div><div class="meta">${w?`<span><b>${fnum(w)}</b> кг</span>`:'<span>не отмечен</span>'}${wdelta}</div></div><div class="chev">▾</div></div>
+   <div class="hrow"><div style="flex:1"></div><input class="num wide" data-val="weight" type="text" inputmode="decimal" value="${w?fnum(w):''}" placeholder="кг"><span class="unit">кг</span></div>
+   <div class="more">${spark}</div></div>`;
+  // самочувствие
+  const mood=valOf(k,'mood');
+  let ms=0,mn7=0;for(let i=0;i<7;i++){const x=valOf(key(addDays(d,-i)),'mood'); if(x){ms+=x;mn7++;}}
+  html+=`<div class="card"><div class="top"><div class="emoji" style="background:${tint('#c9a227',.16)}">${mood?MOODS[mood-1]:'🙂'}</div>
+    <div><div class="name">Самочувствие</div><div class="meta">${mn7?`<span>за неделю в среднем ${MOODS[Math.round(ms/mn7)-1]}</span>`:'<span>как вы сегодня?</span>'}</div></div></div>
+   <div class="moods">${MOODS.map((e,i)=>`<button data-mood="${i+1}" class="${mood===i+1?'sel':''}">${e}</button>`).join('')}</div></div>`;
+  return html;
 }
 
 function toast(t){const el=document.getElementById('toast');if(!el)return;el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200);}
@@ -239,9 +358,15 @@ function closeSheet(){document.getElementById('scrim').classList.remove('show');
 
 // --- events ---
 app.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-toggle],.scrim'); if(!t) return;
+  const t=e.target.closest('button,[data-toggle],[data-htoggle],.scrim'); if(!t) return;
   if(t.id==='scrim'&&e.target===t){closeSheet();return;}
   const d=t.dataset;
+  if(d.tab){tab=d.tab;try{localStorage.setItem('privychki-tab',tab);}catch(_){}render();window.scrollTo(0,0);return;}
+  if(d.hnav){hOff=Math.min(0,hOff+Number(d.hnav));render();return;}
+  if(d.htoggle){openH=openH===d.htoggle?null:d.htoggle;render();return;}
+  if(d.inc||d.dec){const id=d.inc||d.dec,m=METRICS.find(x=>x.id===id),k=key(addDays(today,hOff));
+    setVal(k,id,Math.max(0,valOf(k,id)+(d.inc?m.step:-m.step)));render();save();return;}
+  if(d.mood){const k=key(addDays(today,hOff)),v=Number(d.mood);setVal(k,'mood',valOf(k,'mood')===v?0:v);render();save();return;}
   if(d.hit){const [id,k]=d.hit.split('|');const h=state.habits.find(x=>x.id===id);
     const i=h.done.indexOf(k); if(i>=0) h.done.splice(i,1); else h.done.push(k);
     render(); save(); return;}
@@ -264,8 +389,16 @@ app.addEventListener('click',e=>{
     else state.habits.push({id:'h'+Date.now().toString(36),name,emoji:draft.emoji,color:draft.color,done:[]});
     closeSheet();render();save();return;}
 });
-app.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files[0]) importData(e.target.files[0]);});
-app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='nm'){e.preventDefault();app.querySelector('[data-save]').click();}});
+app.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.id==='imp'&&el.files[0]){importData(el.files[0]);return;}
+  if(el.dataset.val){setVal(key(addDays(today,hOff)),el.dataset.val,parseNum(el.value));render();save();return;}
+  if(el.dataset.goal){const v=parseNum(el.value); if(v>0) state.health.goals[el.dataset.goal]=Math.round(v*10)/10; else delete state.health.goals[el.dataset.goal]; render();save();return;}
+});
+app.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.id==='nm'){e.preventDefault();app.querySelector('[data-save]').click();}
+  else if(e.key==='Enter'&&e.target.classList.contains('num')){e.preventDefault();e.target.blur();}
+});
 render();
 })();
 </script>
