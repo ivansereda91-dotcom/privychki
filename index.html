@@ -143,20 +143,22 @@ const HEALTH_DEFAULT=[
   {id:'z3',name:'Шаги',desc:'8 000–10 000 шагов в день',emoji:'🚶',color:'#2f9c95',done:[]},
   {id:'z4',name:'Спорт',desc:'30 минут активности: зал, бег, плавание, йога',emoji:'💪',color:'#d0556b',done:[]},
   {id:'z5',name:'Овощи и фрукты',desc:'5 порций в день, около 400 г',emoji:'🥗',color:'#5f8f3a',done:[]},
-  {id:'z6',name:'Без сладкого',desc:'Никаких десертов и сладких напитков',emoji:'🍬',color:'#c9a227',done:[]},
   {id:'z7',name:'Без алкоголя',desc:'Ни вина, ни пива, ни крепкого в этот день',emoji:'🍷',color:'#8c3a4a',done:[]}
 ];
-function ensureHealth(){
-  if(!state.health||!Array.isArray(state.health.items)) state.health={items:JSON.parse(JSON.stringify(HEALTH_DEFAULT))};
-  // новые пункты по умолчанию добавляются один раз (удалённые не возвращаются)
-  const H=state.health; if(!Array.isArray(H.seen)) H.seen=H.items.map(x=>x.id).filter(id=>/^z[1-6]$/.test(id)).concat(['z1','z2','z3','z4','z5','z6']);
-  for(const d of HEALTH_DEFAULT) if(!H.seen.includes(d.id)){H.seen.push(d.id); if(!H.items.some(x=>x.id===d.id)) H.items.push(JSON.parse(JSON.stringify(d)));}
+// Один общий список: пункты ЗОЖ переносятся в привычки один раз (с историей), «Без сладкого» убирается.
+function mergeLists(){
+  if(!Array.isArray(state.habits)) state.habits=[];
+  if(state.merged) return false;
+  const extra=(state.health&&Array.isArray(state.health.items))?state.health.items:JSON.parse(JSON.stringify(HEALTH_DEFAULT));
+  for(const x of extra) if(!state.habits.some(h=>h.id===x.id)) state.habits.push(x);
+  state.habits=state.habits.filter(h=>h.id!=='z6'&&h.name!=='Без сладкого');
+  delete state.health; state.merged=true; return true;
 }
-ensureHealth();
-let tab='habits';
-try{const t=localStorage.getItem('privychki-tab'); if(t==='health') tab=t;}catch(e){}
-const list=()=>tab==='health'?state.health.items:state.habits;
+const tab='habits';
+const list=()=>state.habits;
 function save(){try{localStorage.setItem(LS,JSON.stringify(state));}catch(e){toast('Не удалось сохранить');}}
+try{localStorage.removeItem('privychki-tab');}catch(e){}
+if(mergeLists()) save();
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function exportData(){
@@ -168,7 +170,7 @@ function exportData(){
 }
 function importData(f){
   const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.habits)) throw 0; state=d; ensureHealth(); save(); render(); toast('Данные восстановлены');}catch(e){toast('Это не файл копии');}};
+  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.habits)) throw 0; state=d; mergeLists(); save(); render(); toast('Данные восстановлены');}catch(e){toast('Это не файл копии');}};
   r.readAsText(f);
 }
 
@@ -191,7 +193,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function tint(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`;}
 
 function render(){
-  const H=tab==='health', L=list();
+  const H=false, L=list();
   const total=L.length, doneToday=L.filter(h=>h.done.includes(TK)).length;
   const pct=total?doneToday/total:0, C=2*Math.PI*32;
   const dateStr=today.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
@@ -206,7 +208,6 @@ function render(){
    <div class="ring"><svg width="76" height="76"><circle cx="38" cy="38" r="32" fill="none" stroke="var(--empty)" stroke-width="8"/>
    <circle cx="38" cy="38" r="32" fill="none" stroke="var(--ink)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}" style="transition:stroke-dashoffset .5s"/></svg>
    <div class="lbl">${doneToday}/${total}<small>СЕГОДНЯ</small></div></div></header>
-  <div class="tabs"><button data-tab="habits" class="${H?'':'sel'}">Привычки</button><button data-tab="health" class="${H?'sel':''}">ЗОЖ</button></div>
   <p class="quote">${quote}</p>`;
 
   if(!total){
@@ -275,7 +276,6 @@ app.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-toggle],.scrim'); if(!t) return;
   if(t.id==='scrim'&&e.target===t){closeSheet();return;}
   const d=t.dataset;
-  if(d.tab){tab=d.tab;openId=null;weekOffset=0;try{localStorage.setItem('privychki-tab',tab);}catch(_){}render();window.scrollTo(0,0);return;}
   if(d.hit){const [id,k]=d.hit.split('|');const h=list().find(x=>x.id===id);
     const i=h.done.indexOf(k); if(i>=0) h.done.splice(i,1); else h.done.push(k);
     render(); save(); return;}
