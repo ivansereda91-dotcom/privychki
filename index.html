@@ -161,8 +161,52 @@ try{localStorage.removeItem('privychki-tab');}catch(e){}
 if(mergeLists()) save();
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+
+// --- синхронизация с сервером «Дневников»: те же отметки видит виджет на iPhone ---
+const API='https://dnevnik.ivansereda.fr/api/privychki';
+const QK='habit-tracker-queue';
+let queue=[]; try{queue=JSON.parse(localStorage.getItem(QK))||[];}catch(e){}
+function saveQ(){try{localStorage.setItem(QK,JSON.stringify(queue));}catch(e){}}
+const meta=h=>({id:h.id,name:h.name,desc:h.desc||'',emoji:h.emoji,color:h.color,done:h.done});
+const JH={'Content-Type':'application/json'};
+let syncing=false, again=false;
+async function putList(full){
+  const r=await fetch(API,{method:'PUT',headers:JH,body:JSON.stringify({habits:list().map(meta),full:!!full})});
+  if(!r.ok) throw new Error('put '+r.status);
+  delete state.listDirty; delete state.fullPush; return r.json();
+}
+function applyServer(srv){
+  const hs=srv.habits.map(h=>({...h,done:[...h.done]}));
+  for(const op of queue){const h=hs.find(x=>x.id===op.id); if(!h) continue; const st=new Set(h.done); if(op.on) st.add(op.day); else st.delete(op.day); h.done=[...st].sort();}
+  const cur=JSON.stringify(list().map(meta));
+  if(JSON.stringify(hs.map(meta))!==cur){ state.habits=hs; save(); if(!document.querySelector('.scrim.show')) render(); }
+  else save();
+}
+async function sync(){
+  if(syncing){again=true;return;}
+  syncing=true;
+  try{
+    let srv=await (await fetch(API,{cache:'no-store'})).json();
+    if(!srv.habits.length && list().length){ srv=await putList(true); }   // первый раз: всё с телефона на сервер
+    else{
+      while(queue.length){
+        const r=await fetch(API+'/mark',{method:'POST',headers:JH,body:JSON.stringify(queue[0])});
+        if(r.status===400||r.status===404){queue.shift();saveQ();continue;}
+        if(!r.ok) throw new Error('mark '+r.status);
+        srv=await r.json(); queue.shift(); saveQ();
+      }
+      if(state.listDirty) srv=await putList(state.fullPush);
+    }
+    applyServer(srv);
+  }catch(e){ /* нет сети — отправим позже */ }
+  finally{ syncing=false; if(again){again=false; sync();} }
+}
+function listChanged(full){ state.listDirty=true; if(full) state.fullPush=true; save(); sync(); }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') sync(); });
+window.addEventListener('pageshow',()=>sync());
+window.addEventListener('online',()=>sync());
 function exportData(){
-  const blob=new Blob([JSON.stringify(state,null,1)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({...state,listDirty:undefined,fullPush:undefined},null,1)],{type:'application/json'});
   const name='privychki-'+TK+'.json';
   const file=new File([blob],name,{type:'application/json'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'Резервная копия привычек'}).catch(()=>{});return;}
@@ -170,7 +214,7 @@ function exportData(){
 }
 function importData(f){
   const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.habits)) throw 0; state=d; mergeLists(); save(); render(); toast('Данные восстановлены');}catch(e){toast('Это не файл копии');}};
+  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.habits)) throw 0; state=d; mergeLists(); queue=[]; saveQ(); render(); listChanged(true); toast('Данные восстановлены');}catch(e){toast('Это не файл копии');}};
   r.readAsText(f);
 }
 
@@ -278,26 +322,26 @@ app.addEventListener('click',e=>{
   const d=t.dataset;
   if(d.hit){const [id,k]=d.hit.split('|');const h=list().find(x=>x.id===id);
     const i=h.done.indexOf(k); if(i>=0) h.done.splice(i,1); else h.done.push(k);
-    render(); save(); return;}
+    queue.push({id,day:k,on:i<0}); saveQ(); render(); save(); sync(); return;}
   if(d.toggle){openId=openId===d.toggle?null:d.toggle;render();return;}
   if(d.nav){weekOffset=Math.min(0,weekOffset+Number(d.nav));render();return;}
   if('add' in d){openSheet();return;}
   if('export' in d){exportData();return;}
   if('import' in d){document.getElementById('imp').click();return;}
   if(d.edit){openSheet(d.edit);return;}
-  if(d.up){const L=list(),i=L.findIndex(x=>x.id===d.up); if(i>0){const [h]=L.splice(i,1);L.splice(i-1,0,h);render();save();}return;}
+  if(d.up){const L=list(),i=L.findIndex(x=>x.id===d.up); if(i>0){const [h]=L.splice(i,1);L.splice(i-1,0,h);render();listChanged();}return;}
   if(d.em){draft.emoji=d.em;drawSheet();return;}
   if(d.co){draft.color=d.co;drawSheet();return;}
   if('close' in d){closeSheet();return;}
   if('del' in d){document.getElementById('cf').classList.add('show');return;}
   if('delno' in d){document.getElementById('cf').classList.remove('show');return;}
-  if('delyes' in d){const L=list(),i=L.findIndex(x=>x.id===editId);if(i>=0)L.splice(i,1);openId=null;closeSheet();render();save();return;}
+  if('delyes' in d){const L=list(),i=L.findIndex(x=>x.id===editId);if(i>=0)L.splice(i,1);openId=null;closeSheet();render();listChanged();return;}
   if('save' in d){
     const name=draft.name.trim(); if(!name){document.getElementById('nm').focus();return;}
     const desc=draft.desc.trim();
     if(editId){Object.assign(list().find(x=>x.id===editId),{name,desc,emoji:draft.emoji,color:draft.color});}
     else list().push({id:'h'+Date.now().toString(36),name,desc,emoji:draft.emoji,color:draft.color,done:[]});
-    closeSheet();render();save();return;}
+    closeSheet();render();listChanged();return;}
 });
 app.addEventListener('change',e=>{
   const el=e.target;
@@ -307,6 +351,7 @@ app.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&(e.target.id==='nm'||e.target.id==='ds')){e.preventDefault();app.querySelector('[data-save]').click();}
 });
 render();
+sync();
 })();
 </script>
 </body>
